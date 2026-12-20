@@ -14,9 +14,10 @@ const SID = 's1'
 const WIN_A = 'C:\\work\\a.txt'
 const WIN_APP = 'C:\\work\\src\\app.ts'
 const WIN_XLSX = 'C:\\Program Files\\My App\\out.xlsx'
+const WIN_SPACES = 'C:\\Program Files\\Git\\LICENSE.txt'
 const WIN_EXE = 'C:\\work\\tool.exe'
 const WIN_MISSING = 'C:\\work\\missing.txt'
-const FILES = [WIN_A, WIN_APP, WIN_XLSX, WIN_EXE]
+const FILES = [WIN_A, WIN_APP, WIN_XLSX, WIN_SPACES, WIN_EXE]
 
 function findChromium() {
   if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE && fs.existsSync(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE)) {
@@ -48,47 +49,48 @@ const html = [
   '#composer{margin:24px 32px;padding:12px;border:1px solid #bbb;width:620px;min-height:32px}',
   'button.fileMention_x1{border:1px solid #bbb;background:#f5f5f5;padding:4px 8px;font:15px system-ui}',
   '</style></head><body>',
-  '<div id="chat">',
+  '<div id="chat" class="_markdown_test">',
   '<p id="abs">Open ' + WIN_A + ' now</p>',
+  '<p id="sameLine">see ' + WIN_A + ' and src/app.ts now</p>',
   '<p id="rel">See src/app.ts:42</p>',
   '<p id="hash">See src/app.ts#L77</p>',
   '<code id="code">' + WIN_XLSX + '</code>',
+  '<p id="inlineCodeMixed">run <code>' + WIN_A + '</code> then exit</p>',
+  '<p id="inlineCodeMissing">run <code>C:\\work\\missing-inline.txt</code> then exit</p>',
+  '<p id="inlineCodeCmd">run <code>cd ' + WIN_A + '</code> then exit</p>',
+  '<p id="split"><span>C:\\Program</span><span> Files\\Git\\LICENSE.txt</span></p>',
   '<p id="missing">Open ' + WIN_MISSING + ' now</p>',
   '<p id="url">Visit https://example.com/assets/pic.png now</p>',
   '<p id="exec">Run ' + WIN_EXE + ' now</p>',
   '<p id="interactive"><a id="link" href="#noop">' + WIN_A + '</a></p>',
+  '<p id="mixed">Plain <a id="mixedLink" href="#noop">' + WIN_A + '</a> and <span id="inlineEditable" contenteditable="true">' + WIN_APP + '</span> and ' + WIN_XLSX + '</p>',
+  '<p id="bridge">mix C:\\work\\<a id="bridgeLink" href="#noop">zz</a>a.txt end</p>',
   '<div id="composer" contenteditable="true">' + WIN_A + '</div>',
   '<button id="chip" class="fileMention_x1" title="' + WIN_A + '">a.txt</button>',
   '</div>',
   '</body></html>',
 ].join('\n')
 
-const results = []
-async function check(name, fn) {
-  try {
-    const detail = await fn()
-    results.push({ name, ok: true, detail: detail || '' })
-    console.log('PASS  ' + name + (detail ? ' — ' + detail : ''))
-  } catch (error) {
-    results.push({ name, ok: false, detail: error && error.message ? error.message : String(error) })
-    console.log('FAIL  ' + name + ' — ' + (error && error.message ? error.message : String(error)))
+async function installHarness(targetPage, options = {}) {
+  let highlightsDisabled = false
+  if (options.withoutHighlights) {
+    highlightsDisabled = await targetPage.evaluate(() => {
+      try {
+        Object.defineProperty(window, 'CSS', { value: {}, configurable: true, writable: true })
+      } catch (e) {
+        try { delete window.CSS.highlights } catch (e2) { /* ignore */ }
+        try { Object.defineProperty(window.CSS, 'highlights', { value: undefined, configurable: true }) } catch (e3) { /* ignore */ }
+      }
+      return !(window.CSS && window.CSS.highlights)
+    })
   }
-}
-
-let browser
-try {
-  const executablePath = findChromium()
-  browser = await chromium.launch(executablePath ? { headless: true, executablePath } : { headless: true })
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
-  const pageErrors = []
-  page.on('pageerror', error => pageErrors.push(error.message))
-  await page.setContent(html, { waitUntil: 'load' })
-  await page.evaluate(() => {
+  await targetPage.evaluate(() => {
     window.__calls = { stat: [], sidebar: [], open: [] }
+    window.__statSeen = []
     window.__ModuleLoader__ = { load(registration) { window.__registration = registration } }
   })
-  await page.addScriptTag({ content: clientCode })
-  await page.evaluate(({ files, cwd, sid }) => {
+  await targetPage.addScriptTag({ content: clientCode })
+  await targetPage.evaluate(({ files, cwd, sid }) => {
     const existing = new Set(files.map(p => p.replace(/\//g, '\\')))
     const exports = window.__registration.factory(function () { throw new Error('unexpected require') })
     const sessions = {
@@ -104,6 +106,7 @@ try {
         async stat(sessionId, p) {
           window.__calls.stat.push({ sessionId, path: p })
           const abs = String(p).replace(/\//g, '\\')
+          if (!window.__statSeen.includes(abs)) window.__statSeen.push(abs)
           if (existing.has(abs)) return { ok: true, value: { absolutePath: abs, version: 'v1' } }
           return { ok: false, error: { message: 'not found' } }
         },
@@ -158,7 +161,82 @@ try {
         layer: !!document.querySelector('[data-dsh-path-links-layer]'),
       }
     }
+    window.__persistentState = () => {
+      const css = window.CSS
+      const supported = !!(css && css.highlights && typeof css.highlights.has === 'function' && typeof css.highlights.get === 'function')
+      const name = 'dsh-path-links-path'
+      const has = supported && css.highlights.has(name)
+      const styleEl = document.querySelector('style[data-dsh-path-links-style]')
+      const ranges = []
+      if (has) {
+        let list = []
+        const highlight = css.highlights.get(name)
+        if (highlight) {
+          if (typeof highlight.forEach === 'function') {
+            highlight.forEach(range => list.push(range))
+          } else if (typeof highlight[Symbol.iterator] === 'function') {
+            list = Array.from(highlight)
+          }
+        }
+        for (const entry of list) {
+          let range = entry
+          try { range = entry && typeof entry.cloneRange === 'function' ? entry.cloneRange() : entry } catch (e) { /* keep original */ }
+          let text = ''
+          try { text = String(range) } catch (e) { /* ignore */ }
+          const touches = (selector) => {
+            const el = document.querySelector(selector)
+            if (!el || !range || typeof range.intersectsNode !== 'function') return false
+            try { return range.intersectsNode(el) } catch (e) { return false }
+          }
+          ranges.push({
+            text,
+            inMissing: touches('#missing'),
+            inUrl: touches('#url'),
+            inComposer: touches('#composer'),
+            inLink: touches('#link') || touches('#mixedLink'),
+            inMixed: touches('#mixed'),
+            inBridge: touches('#bridge'),
+            inBridgeLink: touches('#bridgeLink'),
+            inInlineEditable: touches('#inlineEditable'),
+            inChat: touches('#chat'),
+          })
+        }
+      }
+      return {
+        supported,
+        has,
+        name,
+        count: ranges.length,
+        texts: ranges.map(r => r.text),
+        ranges,
+        style: styleEl ? { present: true, text: styleEl.textContent || '' } : { present: false, text: '' },
+      }
+    }
   }, { files: FILES, cwd: CWD, sid: SID })
+  return { highlightsDisabled }
+}
+
+const results = []
+async function check(name, fn) {
+  try {
+    const detail = await fn()
+    results.push({ name, ok: true, detail: detail || '' })
+    console.log('PASS  ' + name + (detail ? ' — ' + detail : ''))
+  } catch (error) {
+    results.push({ name, ok: false, detail: error && error.message ? error.message : String(error) })
+    console.log('FAIL  ' + name + ' — ' + (error && error.message ? error.message : String(error)))
+  }
+}
+
+let browser
+try {
+  const executablePath = findChromium()
+  browser = await chromium.launch(executablePath ? { headless: true, executablePath } : { headless: true })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const pageErrors = []
+  page.on('pageerror', error => pageErrors.push(error.message))
+  await page.setContent(html, { waitUntil: 'load' })
+  await installHarness(page)
   const chatHtmlBefore = await page.locator('#chat').innerHTML()
 
   async function rectOf(selector, needle) {
@@ -206,6 +284,19 @@ try {
   async function overlay() {
     return page.evaluate(() => window.__overlay())
   }
+  async function persistentState(target = page) {
+    return target.evaluate(() => window.__persistentState())
+  }
+  async function waitForPersistent(predicate, timeout = 3000) {
+    const started = Date.now()
+    let state = await persistentState()
+    while (Date.now() - started < timeout) {
+      if (predicate(state)) return state
+      await page.waitForTimeout(60)
+      state = await persistentState()
+    }
+    return state
+  }
 
   await check('client bundle registers and applies without page errors', async () => {
     const status = await page.evaluate(() => ({
@@ -217,9 +308,50 @@ try {
     assert.equal(status.bundle, true)
     assert.equal(status.guard, true)
     assert.equal(status.dispose, true)
-    assert.equal(status.version, '0.1.0')
+    assert.equal(status.version, '0.2.3')
     assert.equal(pageErrors.length, 0, pageErrors.join('; '))
     return 'bundle/guard/version=' + status.version
+  })
+
+  await check('persistent decoration: existing paths only; missing, URL and editable skipped; style tag set', async () => {
+    const state = await waitForPersistent(s => s && s.supported && s.has && s.texts.includes(WIN_A) && s.texts.includes(WIN_XLSX), 3000)
+    const texts = (state && state.texts) || []
+    assert.ok(state && state.supported, 'CSS.highlights API should be available in Chromium')
+    assert.equal(state.has, true, 'CSS.highlights.has("dsh-path-links-path") should be true; texts=' + JSON.stringify(texts))
+    assert.ok(texts.includes(WIN_A), 'expected decoration for ' + WIN_A + '; texts=' + JSON.stringify(texts))
+    assert.ok(texts.includes(WIN_XLSX), 'expected decoration for ' + WIN_XLSX + '; texts=' + JSON.stringify(texts))
+    assert.ok(state.count >= 2, 'expected at least 2 highlight ranges; count=' + state.count)
+    assert.ok(!texts.some(t => t.includes('missing.txt')), 'missing path must not be decorated; texts=' + JSON.stringify(texts))
+    assert.ok(!texts.some(t => /https?:\/\//.test(t) || t.includes('example.com')), 'http URL must not be decorated; texts=' + JSON.stringify(texts))
+    assert.ok(!state.ranges.some(range => range.inMissing), 'no decoration inside #missing')
+    assert.ok(!state.ranges.some(range => range.inUrl), 'no decoration inside #url')
+    assert.ok(!state.ranges.some(range => range.inComposer), 'no decoration inside contenteditable #composer')
+    assert.equal(state.style.present, true, 'style[data-dsh-path-links-style] should exist')
+    assert.ok(state.style.text.includes('dsh-path-links-path'), 'style should target the named highlight; style=' + JSON.stringify(state.style.text))
+    const boxes = await page.evaluate(() => document.querySelectorAll('[data-dsh-path-links-decor-box]').length)
+    assert.equal(boxes, 0, 'native CSS highlights must be the only visual layer when supported; overlay boxes=' + boxes)
+    return 'ranges=' + state.count + ' nativeCssHighlights=true overlayBoxes=' + boxes + ' texts=' + JSON.stringify(texts)
+  })
+
+  await check('decoration: link and inline contenteditable text excluded inside a mixed block', async () => {
+    const state = await waitForPersistent(s => s && s.has && s.ranges.some(r => r.inMixed), 3000)
+    assert.ok(state && state.ranges.some(r => r.inMixed && r.text === WIN_XLSX), 'normal path in a mixed block should still be decorated')
+    assert.ok(!state.ranges.some(r => r.inLink), 'no highlight range may touch <a> text')
+    assert.ok(!state.ranges.some(r => r.inInlineEditable), 'no highlight range may touch inline contenteditable text')
+    return 'mixedRanges=' + state.ranges.filter(r => r.inMixed).length + ' linkTouched=false inlineEditableTouched=false'
+  })
+
+  await check('decoration: excluded link inside a path cannot be bridged by a Range', async () => {
+    const state = await waitForPersistent(s => s && s.has && s.texts.includes(WIN_XLSX), 3000)
+    assert.ok(!state.ranges.some(r => r.inBridgeLink), 'no range may bridge across or touch #bridgeLink')
+    return 'bridgeLinkTouched=false'
+  })
+
+  await check('decoration: relative path after an absolute path on the same line is decorated', async () => {
+    const state = await waitForPersistent(s => s && s.has && s.texts.includes('src/app.ts'), 3000)
+    assert.ok(state.texts.includes(WIN_A), 'absolute path should decorate')
+    assert.ok(state.texts.includes('src/app.ts'), 'relative path after anchor should decorate; texts=' + JSON.stringify(state.texts))
+    return 'texts include absolute + same-line relative'
   })
 
   await check('hover: highlight and pointer only for an existing file', async () => {
@@ -230,7 +362,8 @@ try {
     assert.equal(info.highlight && info.highlight.display, 'block')
     assert.ok(info.highlight && info.highlight.width !== '0px')
     const hoverCalls = await calls()
-    assert.ok(hoverCalls.stat.includes(WIN_A), 'host stat confirmed the file')
+    const statSeen = await page.evaluate(p => window.__statSeen.includes(p), WIN_A)
+    assert.ok(hoverCalls.stat.includes(WIN_A) || statSeen, 'host stat confirmed the file')
     return 'cursor=pointer highlight=' + info.highlight.width + 'x' + info.highlight.height + ' stat=ok'
   })
 
@@ -279,6 +412,63 @@ try {
     const call = await waitForCall('sidebar')
     assert.match(call.address, /C:\/Program%20Files\/My%20App\/out\.xlsx$/)
     return call.address
+  })
+
+  await check('inline code inside a larger block uses only the code path as candidate', async () => {
+    await reset()
+    const point = await hoverPath('#inlineCodeMixed code', WIN_A)
+    const info = await overlay()
+    assert.equal(info.cursor, 'pointer')
+    assert.ok(info.highlight && info.highlight.display === 'block')
+    const highlightWidth = parseFloat(info.highlight.width)
+    const codeWidth = point.rect.width + 6
+    assert.ok(Math.abs(highlightWidth - codeWidth) <= 24, 'highlight should cover code path, not whole block: highlight=' + highlightWidth + ' code=' + codeWidth)
+    await reset()
+    await clickPath('#inlineCodeMissing code', 'C:\\work\\missing-inline.txt', { ctrl: true })
+    await page.waitForFunction(() => {
+      const t = document.querySelector('[data-dsh-path-links-toast]')
+      return t && t.style.display === 'block' && (t.innerText || '').length > 0
+    }, undefined, { timeout: 2500 }).catch(() => {})
+    const toast = (await overlay()).toast
+    assert.ok(toast && toast.display === 'block', 'missing inline code Ctrl+click should toast')
+    assert.ok(toast.text.includes('missing-inline.txt'), 'toast should name the code path, got: ' + toast.text)
+    assert.ok(!toast.text.includes('then exit'), 'toast must not include surrounding prose: ' + toast.text)
+    return 'hoverWidth=' + highlightWidth.toFixed(1) + ' codeWidth=' + codeWidth.toFixed(1) + ' toast=' + JSON.stringify(toast.text)
+  })
+
+  await check('inline code command: clicking the command word never opens the path argument', async () => {
+    await reset()
+    await clickPath('#inlineCodeCmd code', 'cd')
+    await page.waitForTimeout(220)
+    const all = await calls()
+    assert.equal(all.sidebar.length, 0, 'clicking cd must not open sidebar; calls=' + JSON.stringify(all))
+    assert.equal(all.open.length, 0, 'clicking cd must not open default app')
+    return 'sidebar=0 open=0 for code command word cd'
+  })
+
+  await check('split-node path with space: hover highlights, left click opens sidebar, Ctrl+click opens default app', async () => {
+    await reset()
+    await hoverPath('#split', 'Files\\Git\\LICENSE.txt')
+    const info = await overlay()
+    assert.equal(info.cursor, 'pointer', 'hover should show pointer cursor')
+    assert.equal(info.highlight && info.highlight.display, 'block', 'hover should show highlight overlay')
+    assert.ok(info.highlight && info.highlight.width !== '0px', 'highlight overlay should have width')
+
+    await reset()
+    await clickPath('#split', 'Files\\Git\\LICENSE.txt')
+    const sidebarCall = await waitForCall('sidebar')
+    assert.equal(sidebarCall.address, 'dsh-resource://file/session/s1/C:/Program%20Files/Git/LICENSE.txt')
+    assert.equal(sidebarCall.options, undefined)
+    let all = await calls()
+    assert.equal(all.open.length, 0)
+
+    await reset()
+    await clickPath('#split', 'Files\\Git\\LICENSE.txt', { ctrl: true })
+    const openCall = await waitForCall('open')
+    assert.equal(openCall.path, WIN_SPACES)
+    all = await calls()
+    assert.equal(all.sidebar.length, 0)
+    return 'sidebar=' + sidebarCall.address + ' open=' + openCall.path
   })
 
   await check('missing path: no highlight and no click action', async () => {
@@ -396,24 +586,97 @@ try {
     return 'innerHTML identical (' + after.length + ' chars)'
   })
 
-  await check('dispose: removes overlay/listeners so later clicks do nothing', async () => {
+  await check('stress: decoration stat probes are bounded on a large block', async () => {
+    const stressPage = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    const stressErrors = []
+    stressPage.on('pageerror', error => stressErrors.push(error.message))
+    let statCount = 0
+    let decorated = false
+    try {
+      const hostileTokens = Array.from({ length: 600 }, (_, i) => 'a/b' + i).join(' ')
+      const stressHtml = '<!doctype html><html><head><meta charset="utf-8"></head><body>' +
+        '<div id="chat" class="_markdown_test"><p id="stress">' + WIN_A + '</p><p id="hostile">' + hostileTokens + '</p></div></body></html>'
+      await stressPage.setContent(stressHtml, { waitUntil: 'load' })
+      await installHarness(stressPage)
+      const started = Date.now()
+      while (Date.now() - started < 3000) {
+        const state = await stressPage.evaluate(() => {
+          const h = window.CSS && CSS.highlights && CSS.highlights.get('dsh-path-links-path')
+          return { stat: window.__calls.stat.length, texts: h ? Array.from(h).map(r => r.toString()) : [] }
+        })
+        statCount = state.stat
+        decorated = state.texts.includes(WIN_A)
+        if (decorated) break
+        await stressPage.waitForTimeout(100)
+      }
+      assert.ok(statCount > 0, 'fixture should have triggered at least one stat probe')
+      assert.ok(statCount <= 120, 'decoration stat calls must be bounded by DECOR_MAX_STAT_CALLS=120, got ' + statCount)
+      assert.ok(decorated, 'the real leading path should still be decorated within the budget')
+    } finally {
+      await stressPage.close()
+    }
+    assert.equal(stressErrors.length, 0, stressErrors.join('; '))
+    return 'statCalls=' + statCount + ' (budget 120), leading path decorated=' + decorated
+  })
+
+  await check('degradation: missing CSS.highlights does not throw and click still works', async () => {
+    const degradePage = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    const degradeErrors = []
+    let fallbackBoxes = 0
+    degradePage.on('pageerror', error => degradeErrors.push(error.message))
+    try {
+      await degradePage.setContent(html, { waitUntil: 'load' })
+      const harness = await installHarness(degradePage, { withoutHighlights: true })
+      assert.equal(harness.highlightsDisabled, true, 'CSS.highlights should be absent for the degradation fixture')
+      await degradePage.waitForTimeout(150)
+      const rect = await degradePage.evaluate(({ selector, needle }) => window.__rectOf(selector, needle), { selector: '#abs', needle: WIN_A })
+      assert.ok(rect && rect.width > 0 && rect.height > 0, 'rect found in degraded page')
+      await degradePage.mouse.click(rect.x + Math.min(rect.width / 2, 100), rect.y + rect.height / 2)
+      await degradePage.waitForFunction(() => window.__calls.sidebar.length > 0, undefined, { timeout: 1800 })
+      const call = await degradePage.evaluate(() => window.__calls.sidebar[0])
+      assert.equal(call.address, 'dsh-resource://file/session/s1/a.txt')
+      const state = await degradePage.evaluate(() => window.__persistentState())
+      assert.equal(state.supported, false)
+      assert.equal(state.has, false)
+      fallbackBoxes = await degradePage.evaluate(() => document.querySelectorAll('[data-dsh-path-links-decor-box]').length)
+      assert.ok(fallbackBoxes > 0, 'persistent visual overlay must still render without CSS.highlights; boxes=' + fallbackBoxes)
+      const disposed = await degradePage.evaluate(() => {
+        window.__dispose()
+        return typeof window.__dshPathLinksV1 === 'undefined'
+      })
+      assert.equal(disposed, true)
+    } finally {
+      await degradePage.close()
+    }
+    assert.equal(degradeErrors.length, 0, degradeErrors.join('; '))
+    return 'no page errors without CSS.highlights; overlay boxes=' + fallbackBoxes + '; click opened sidebar'
+  })
+
+  await check('dispose: removes overlay/listeners and persistent decorations so later clicks do nothing', async () => {
     await reset()
     await page.evaluate(() => window.__dispose())
+    await page.waitForTimeout(60)
     const status = await page.evaluate(() => ({
       guard: !!window.__dshPathLinksV1,
       layer: !!document.querySelector('[data-dsh-path-links-layer]'),
       cursor: document.body.style.cursor,
+      highlight: !!(window.CSS && window.CSS.highlights && window.CSS.highlights.has('dsh-path-links-path')),
+      style: !!document.querySelector('style[data-dsh-path-links-style]'),
+      decorBoxes: document.querySelectorAll('[data-dsh-path-links-decor-box]').length,
     }))
     assert.equal(status.guard, false)
     assert.equal(status.layer, false)
     assert.equal(status.cursor, '')
+    assert.equal(status.highlight, false, 'CSS.highlights must not contain dsh-path-links-path after dispose')
+    assert.equal(status.style, false, 'style[data-dsh-path-links-style] must be removed after dispose')
+    assert.equal(status.decorBoxes, 0, 'persistent overlay boxes must be removed with the layer on dispose')
     await reset()
     await clickPath('#abs', WIN_A)
     await page.waitForTimeout(150)
     const all = await calls()
     assert.equal(all.sidebar.length, 0)
     assert.equal(all.open.length, 0)
-    return 'listeners removed; guard/layer cleared'
+    return 'listeners removed; guard/layer/highlight/style cleared'
   })
 
   await check('no page errors during the whole run', async () => {

@@ -1,0 +1,22 @@
+{
+  "checkedAt": "2026-12-20T11:46:39.852Z",
+  "pluginVersion": "0.2.3",
+  "dshVersion": "0.3.0-rc.4",
+  "change": "Native CSS Custom Highlight is now the primary persistent decoration; fixed-layer overlay boxes are only used when CSS.highlights is unavailable. No rAF positioning loop on scroll in supported hosts.",
+  "realElectron": {
+    "version": "0.2.3",
+    "cssHas": true,
+    "highlightRangeCount": 2,
+    "rangeTexts": [
+      "dsh-path-links\\package.json",
+      "dsh-path-links\\README.md"
+    ],
+    "overlayBoxes": 0,
+    "screenshot": "test/e2e/evidence/electron-0.2.3-native-highlight.png"
+  },
+  "tests": {
+    "unit": "36/36 pass",
+    "chromium": "26/26 pass"
+  },
+  "note": "Previous 0.2.2 real Electron long PersonaMode card hover/click passed (range inCard=true, preview opened). 0.2.3 only switches the persistent visual layer from overlay boxes to native CSS highlight."
+}

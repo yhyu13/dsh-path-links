@@ -87,6 +87,12 @@ function setup(files, options = {}) {
     remote, sessions, sidebar,
     effect(fn) { effects.push(fn) },
   }
+  if (options.markdownHost) {
+    const chat = document.createElement('div')
+    chat.setAttribute('id', 'chat')
+    chat.setAttribute('class', '_markdown_test')
+    document.body.appendChild(chat)
+  }
   const dispose = exports.apply(ctx)
   assert.equal(typeof dispose, 'function')
   window.getSelection = () => ({ toString: () => options.selection || '' })
@@ -198,6 +204,128 @@ test('pure: relative line suffix resolves to a host path with line number', () =
   assert.ok(variants.some(v => v.path === 'C:\\work\\src\\app.ts' && v.line === 42), JSON.stringify(variants))
   assert.ok(api.isRiskyExecutable('C:\\tmp\\run.BAT'))
   assert.equal(api.isRiskyExecutable('C:\\tmp\\report.xlsx'), false)
+})
+
+test('pure: executable guard covers trailing dot/space, ADS and script extensions', () => {
+  const { exports } = loadClient()
+  const api = exports.__internals
+  for (const p of [
+    'C:\\tmp\\run.BAT ',
+    'C:\\tmp\\run.BAT.',
+    'C:\\tmp\\run.BAT::$DATA',
+    'C:\\tmp\\run.bat:stream',
+    'C:\\tmp\\evil.hta',
+    'C:\\tmp\\tool.py',
+    'C:\\tmp\\run.sh',
+    'C:\\tmp\\a.psd1',
+    'C:\\tmp\\s.pif',
+    'C:\\tmp\\s.scf',
+    'C:\\tmp\\s.application',
+  ]) assert.ok(api.isRiskyExecutable(p), p)
+  for (const p of ['C:\\tmp\\report.xlsx', 'C:\\tmp\\notes.md', 'C:\\tmp\\archive.tar.gz']) {
+    assert.equal(api.isRiskyExecutable(p), false, p)
+  }
+})
+
+function withDisplayClient(fn) {
+  const loaded = loadClient()
+  const styleOf = (el) => {
+    const tag = String((el && el.tagName) || '').toUpperCase()
+    const inline = ['SPAN', 'A', 'CODE', 'STRONG', 'EM', 'B', 'I'].includes(tag)
+    return { display: inline ? 'inline' : 'block' }
+  }
+  // Override only this document's defaultView (computedDisplay reads
+  // el.ownerDocument.defaultView), never the linkedom window expando that is
+  // shared across parseHTML calls. Restore the original descriptor afterwards.
+  const doc = loaded.document
+  const hadOwn = Object.prototype.hasOwnProperty.call(doc, 'defaultView')
+  const previous = Object.getOwnPropertyDescriptor(doc, 'defaultView')
+  Object.defineProperty(doc, 'defaultView', { configurable: true, value: { getComputedStyle: styleOf } })
+  try {
+    return fn(loaded, loaded.exports.__internals, doc)
+  } finally {
+    try {
+      if (hadOwn && previous) Object.defineProperty(doc, 'defaultView', previous)
+      else delete doc.defaultView
+    } catch (e) { /* ignore */ }
+  }
+}
+
+test('model: block model joins split spans and maps offsets to a DOM Range', () => {
+  withDisplayClient(({ document }, api) => {
+    const host = document.createElement('div')
+    host.id = 'chat'
+    host.className = '_markdown_test'
+    const p = document.createElement('p')
+    const s1 = document.createElement('span')
+    s1.textContent = 'C:\\Program'
+    const s2 = document.createElement('span')
+    s2.textContent = ' Files\\Git\\LICENSE.txt'
+    p.appendChild(s1)
+    p.appendChild(s2)
+    host.appendChild(p)
+    document.body.appendChild(host)
+
+    assert.equal(api.nearestBlock(s2), p)
+    const model = api.buildBlockModel(p)
+    assert.ok(model, 'model should be built')
+    assert.equal(model.text, 'C:\\Program Files\\Git\\LICENSE.txt')
+    assert.equal(api.modelOffsetFor(model, s2.firstChild, 0), 'C:\\Program'.length)
+    const located = api.locateModelOffset(model, model.text.length)
+    assert.equal(located.node, s2.firstChild)
+    assert.equal(located.offset, s2.firstChild.nodeValue.length)
+    const captured = {}
+    const originalCreateRange = document.createRange
+    document.createRange = () => ({
+      setStart(node, offset) { captured.startNode = node; captured.startOffset = offset },
+      setEnd(node, offset) { captured.endNode = node; captured.endOffset = offset },
+    })
+    try {
+      const range = api.rangeForModel(model, 0, model.text.length)
+      assert.ok(range, 'range should be built')
+      assert.equal(captured.startNode, s1.firstChild)
+      assert.equal(captured.startOffset, 0)
+      assert.equal(captured.endNode, s2.firstChild)
+      assert.equal(captured.endOffset, s2.firstChild.nodeValue.length)
+    } finally {
+      document.createRange = originalCreateRange
+    }
+    const fromNode = api.modelForTextNode(s2.firstChild)
+    assert.ok(fromNode && fromNode.text === model.text)
+  })
+})
+
+test('model: interactive/editable text is excluded from a mixed block model', () => {
+  withDisplayClient(({ document }, api) => {
+    const p = document.createElement('p')
+    p.innerHTML = 'A <a href="#x">C:\\work\\a.txt</a> B <span contenteditable="true">C:\\work\\b.txt</span> C C:\\work\\c.txt'
+    document.body.appendChild(p)
+    const model = api.buildBlockModel(p)
+    assert.ok(model)
+    assert.ok(!model.text.includes('a.txt'), 'link text must not enter model: ' + model.text)
+    assert.ok(!model.text.includes('b.txt'), 'inline editable text must not enter model: ' + model.text)
+    assert.ok(model.text.includes('c.txt'), 'plain path must remain: ' + model.text)
+    const link = p.querySelector('a')
+    const editable = p.querySelector('span[contenteditable="true"]')
+    assert.equal(api.isExcludedInlineTextNode(link.firstChild), true)
+    assert.equal(api.isExcludedInlineTextNode(editable.firstChild), true)
+    const bridge = document.createElement('p')
+    bridge.innerHTML = 'mix C:\\work\\<a href="#y">zz</a>a.txt end'
+    document.body.appendChild(bridge)
+    const bridgeModel = api.buildBlockModel(bridge)
+    assert.ok(bridgeModel, 'bridge model should exist')
+    assert.ok(!bridgeModel.text.includes('C:\\work\\a.txt'), 'excluded node must break the path: ' + JSON.stringify(bridgeModel.text))
+    assert.ok(bridgeModel.text.includes('\na.txt') && !bridgeModel.text.includes('C:\\work\\a.txt'), 'gap barrier newline expected: ' + JSON.stringify(bridgeModel.text))
+  })
+})
+
+test('model: block text above 8192 characters falls back to null', () => {
+  withDisplayClient(({ document }, api) => {
+    const p = document.createElement('p')
+    p.textContent = 'x'.repeat(8193)
+    document.body.appendChild(p)
+    assert.equal(api.buildBlockModel(p), null)
+  })
 })
 
 test('pure: fileAddressFor matches the host resource address grammar', () => {
@@ -490,6 +618,31 @@ test('dispose: listeners and overlay are removed after cleanup', async () => {
   assert.equal(s.calls.sidebar.length, 1)
   assert.equal(s.document.querySelector('[data-dsh-path-links-layer]'), null)
   assert.equal(s.document.body.style.cursor, '')
+})
+
+test('manifest: package and client bundle report version 0.2.3', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
+  assert.equal(pkg.version, '0.2.3')
+  const { exports } = loadClient()
+  assert.equal(exports.version, '0.2.3')
+  assert.equal(exports.__internals.version, '0.2.3')
+})
+
+test('degradation: applies without CSS.highlights and leaves markdown DOM untouched', async () => {
+  const s = setup(['C:\\work\\a.txt'], { markdownHost: true })
+  assert.ok(!s.window.CSS || !s.window.CSS.highlights, 'linkedom sandbox exposes no CSS.highlights')
+  const { el, node } = addText(s.document, 'Open C:\\work\\a.txt now')
+  attachCaret(s.window, s.document, node, 'Open C:\\work\\a.txt'.length)
+  const host = s.document.querySelector('#chat')
+  assert.ok(host && /_markdown_/.test(host.getAttribute('class') || ''), 'markdown host fixture is present')
+  const before = host.innerHTML
+  await new Promise(resolve => setTimeout(resolve, 120))
+  assert.equal(host.innerHTML, before)
+  click(s.window, el)
+  assert.ok(await waitFor(() => s.calls.sidebar.length > 0), 'sidebar opened in degraded mode')
+  assert.equal(s.calls.sidebar[0].address, 'dsh-resource://file/session/s1/a.txt')
+  s.dispose()
+  assert.equal(s.document.querySelector('style[data-dsh-path-links-style]'), null)
 })
 
 test('manifest: client bundle is wired, host half is a no-op, no fetch or prompt injection', async () => {

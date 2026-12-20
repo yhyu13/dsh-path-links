@@ -1,0 +1,82 @@
+{
+  "when": "2026-12-20T11:24:08.117Z",
+  "mode": "isolated real DSH",
+  "dshVersion": "0.2.2-rc.5",
+  "port": 58034,
+  "pluginVersion": "0.2.2",
+  "realMessageDom": {
+    "found": false,
+    "reason": "bubble not found"
+  },
+  "total": 13,
+  "passed": 9,
+  "failed": 4,
+  "results": [
+    {
+      "name": "isolated real DSH loads current plugin bundle",
+      "ok": true,
+      "detail": "{\"bundle\":true,\"guard\":true,\"version\":\"0.2.2\"} expected=0.2.2"
+    },
+    {
+      "name": "message with four real paths rendered",
+      "ok": false,
+      "detail": "bubble not found"
+    },
+    {
+      "name": "real DSH message DOM measured for space path",
+      "ok": false,
+      "detail": "{\"found\":false,\"reason\":\"bubble not found\"}"
+    },
+    {
+      "name": "persistent decoration exists in real DSH",
+      "ok": true,
+      "detail": "{\"has\":true,\"style\":true,\"count\":4,\"boxes\":6,\"texts\":[\"C:\\\\Git-repo-AI\\\\6_Dev\\\\DSH_Plugin\\\\dsh-path-links\\\\README.md\",\"C:\\\\Program Files\\\\Git\\\\LICENSE.txt\",\"C:\\\\Git-repo-my\\\\个人成长\\\\deepseek-harness\\\\cases\\\\GC69ks1\\\\pkg-server-github\\\\package.json\",\"C:\\\\Git-repo-AI\\\\6_Dev\\\\DSH_Plugin\\\\dsh-path-links\\\\test\\\\path-links.test.mjs:42\"]}"
+    },
+    {
+      "name": "decorated ranges include all four full paths",
+      "ok": true,
+      "detail": "[\"C:\\\\Git-repo-AI\\\\6_Dev\\\\DSH_Plugin\\\\dsh-path-links\\\\README.md\",\"C:\\\\Program Files\\\\Git\\\\LICENSE.txt\",\"C:\\\\Git-repo-my\\\\个人成长\\\\deepseek-harness\\\\cases\\\\GC69ks1\\\\pkg-server-github\\\\package.json\",\"C:\\\\Git-repo-AI\\\\6_Dev\\\\DSH_Plugin\\\\dsh-path-links\\\\test\\\\path-links.test.mjs:42\"]"
+    },
+    {
+      "name": "hover still highlights in real DSH",
+      "ok": true,
+      "detail": "{\"cursor\":\"pointer\",\"display\":\"block\"}"
+    },
+    {
+      "name": "left click README opens right sidebar preview",
+      "ok": true,
+      "detail": "README preview visible"
+    },
+    {
+      "name": "Ctrl+click space path sends exact openWorkspacePath",
+      "ok": false,
+      "detail": "request not captured"
+    },
+    {
+      "name": "plugin did not rewrite message DOM",
+      "ok": false,
+      "detail": "innerHTML identical"
+    },
+    {
+      "name": "real DSH page: injected split-node path gets persistent decoration",
+      "ok": true,
+      "detail": "{\"count\":2,\"x\":190.5546875,\"y\":46}"
+    },
+    {
+      "name": "real DSH page: split-node path hover + left click opens LICENSE preview",
+      "ok": true,
+      "detail": "{\"hover\":{\"cursor\":\"pointer\",\"display\":\"block\"},\"preview\":true}"
+    },
+    {
+      "name": "dispose clears highlights, style and layer in real DSH",
+      "ok": true,
+      "detail": "{\"guard\":false,\"highlight\":false,\"style\":false,\"layer\":false}"
+    },
+    {
+      "name": "no page errors during live E2E",
+      "ok": true,
+      "detail": "0 errors"
+    }
+  ],
+  "screenshot": "C:\\Git-repo-AI\\6_Dev\\DSH_Plugin\\dsh-path-links\\test\\e2e\\evidence\\live-0.2.0.png"
+}

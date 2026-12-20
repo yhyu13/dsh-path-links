@@ -1,0 +1,21 @@
+{
+  "checkedAt": "2026-12-20T11:25:02.142Z",
+  "pluginVersion": "0.2.2",
+  "dshVersion": "0.3.0-rc.4",
+  "dshStructuredVersion": "1.4.7",
+  "session": "session-05223779-6713-4ea9-9ccd-72cd34974ddc",
+  "finding": "dsh-structured 1.4.7 rebuilds persona cards into generated DOM (data-dsh-plugin-generated); the long session has 837 candidate blocks, first structured card at index 269. Old code took session id from sidebarRight.mounted and stopped at 160 blocks, so latest structured cards were neither decorated nor clickable. structured did not delete the highlight itself.",
+  "fixes": [
+    "activeSessionId now prefers [data-conversation-session] (DOM current chat session), then old sidebar fallback",
+    "collectDecorModels prioritizes blocks in viewport (newest first), fills rest from most recent blocks, keeps 160-model budget",
+    "per-block probe cap prevents one hostile block starving later blocks",
+    "scroll schedules a fresh throttled decoration scan"
+  ],
+  "result": "PASS: in real Electron long session PersonaMode card, relative path dsh-path-links\\\\test\\\\e2e\\\\evidence\\\\electron-0.2.1-report.json was decorated (range inCard=true, 3 overlay boxes in viewport), hover cursor=pointer + highlight block, left click opened right sidebar preview electron-0.2.1-report.json. A sidebar hover-card (wnFoaW_hoverPath) must be dismissed first; it is host UI, not plugin.",
+  "tests": {
+    "unit": "36/36 pass",
+    "chromium": "26/26 pass",
+    "live": "9/13 — legacy selectors/Ctrl+click assumptions no longer match DSH 0.3.0-rc.4; decoration/hover/README click/split fixture pass"
+  },
+  "screenshot": "test/e2e/evidence/electron-0.2.2-personamode-card.png"
+}

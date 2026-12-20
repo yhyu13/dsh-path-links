@@ -1,10 +1,11 @@
 # dsh-path-links
 
-Clickable file paths in DeepSeek Harness. No prompt changes, no extra panel, no DOM rewriting.
+Clickable file paths in DeepSeek Harness. No prompt changes, no extra panel, no DOM rewriting. Since v0.2.0, validated paths also stay visibly marked with a dotted underline and a soft tint so users can tell which paths are clickable before hovering.
 
 | Gesture | Result |
 | --- | --- |
-| Hover a path that resolves to an existing regular file | Subtle highlight and pointer cursor |
+| Existing path at rest | Persistent dotted underline + soft tint (CSS Custom Highlight API) |
+| Hover a path that resolves to an existing regular file | Stronger highlight and pointer cursor |
 | Left click | Opens the file in DSH's built-in right sidebar preview |
 | Ctrl / Cmd / Shift + click | Opens the file with the operating system's default application |
 | Right click, editable boxes | Left untouched (host / browser behavior) |
@@ -18,12 +19,14 @@ Clickable file paths in DeepSeek Harness. No prompt changes, no extra panel, no 
 - Bare file names with an extension: `README.md`
 - Paths with a line suffix: `src/app.ts:42`, `src/app.ts#L42` (the sidebar preview receives the line)
 - Paths inside inline code, including names with spaces
+- Paths split across adjacent inline nodes by a chat renderer (for example `C:\Program` + ` Files\Git\LICENSE.txt`), reconstructed from the nearest block text
 
 Relative paths are resolved against the current session working directory (falling back to its workspace root). A path only becomes clickable after the host's own `workspaceFiles.stat` confirms the file exists, so prose that merely looks like a path stays ordinary text.
 
 ## Safety and scope
 
-- Does not modify any React-rendered node: it reads the text under the pointer and draws its own fixed overlay.
+- Does not modify any React-rendered node: the persistent marker uses the browser's CSS Custom Highlight API over DOM Ranges, and hover feedback uses a fixed-position overlay. Clients without CSS Custom Highlight support get a fixed overlay-box fallback; supported hosts use only the native highlight, so scrolling does not wait on a requestAnimationFrame loop.
+- Resolves the current chat session from the conversation DOM's `data-conversation-session` (falling back to `sidebarRight.mounted`), prioritizes visible and newest blocks within the decoration budget, and re-scans after scroll. This keeps long sessions and dsh-structured/PersonaMode cards covered.
 - Ignores editable fields, links, buttons, menus and text selections; text inside the composer is never intercepted.
 - Executable and script extensions (for example `.exe`, `.dll`, `.bat`, `.cmd`, `.ps1`, `.vbs`, `.lnk`, `.js`) are never opened with the default app; left-click preview in the sidebar still works.
 - Uses only official client services: `remote.workspaceFiles.stat`, `remote.session.openWorkspacePath`, and `sidebarRight.openResource`. No custom HTTP routes, no prompt injection, no network calls.
@@ -44,6 +47,7 @@ Relative paths are resolved against the current session working directory (falli
 
 ```sh
 npm test
+npm run test:browser
 ```
 
-The test suite covers path token extraction, suffix and address construction, and browser-event behavior (left click -> sidebar, Ctrl+click -> default app, editable/composer exclusion, file-chip modifier click).
+`npm test` covers path token extraction, suffix and address construction, and browser-event behavior. `npm run test:browser` runs a real Chromium fixture covering hover, left click -> sidebar, Ctrl+click -> default app, split inline-node paths, persistent CSS Highlight decoration, editable/composer exclusion, file-chip modifier click, missing/URL no-op, and cleanup.

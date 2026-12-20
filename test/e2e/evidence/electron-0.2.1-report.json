@@ -1,0 +1,84 @@
+{
+  "checkedAt": "2026-12-20T10:17:04.921Z",
+  "pluginVersion": "0.2.1",
+  "clientSha256": "E7ECF867817D983E08A6D2F17771E3544508071E8736A20041DD7D165EF29C72",
+  "restart": {
+    "requestId": "req-6958624d-a837-4954-8ee0-e7ed67ad4912",
+    "mode": "deferred",
+    "status": "completed",
+    "oldHostPid": 62520,
+    "newHostPid": 45932,
+    "newBootId": "b1a8ebef-58df-4b4f-925a-19e5b7323da6",
+    "resumeEntryId": "res-6d50c0f8-00af-476b-8635-9205f03652a7",
+    "resumeStatus": "resumed"
+  },
+  "environment": "Real DSH Desktop Electron 0.2.2-rc.5 (dsh-app://app/), temporary user-data-dir copied from original profile, installed dsh-path-links 0.2.1; driven via CDP from Playwright",
+  "newSession": {
+    "title": "测试 0.2.1 持久高亮路径",
+    "createdVia": "Ctrl+N in renderer"
+  },
+  "message": "测试 0.2.1 持久高亮 普通路径：C:\\Git-repo-AI\\6_Dev\\DSH_Plugin\\dsh-path-links\\README.md；空格路径：C:\\Program Files\\Git\\LICENSE.txt；中文路径：C:\\Git-repo-my\\个人成长\\deepseek-harness\\cases\\GC69ks1\\pkg-server-github\\package.json；行号路径：C:\\Git-repo-AI\\6_Dev\\DSH_Plugin\\dsh-path-links\\test\\path-links.test.mjs:42",
+  "decoration": {
+    "cssHas": true,
+    "rangeTexts": [
+      "C:\\Git-repo-AI\\6_Dev\\DSH_Plugin\\dsh-path-links\\README.md",
+      "C:\\Program Files\\Git\\LICENSE.txt",
+      "C:\\Git-repo-my\\个人成长\\deepseek-harness\\cases\\GC69ks1\\pkg-server-github\\package.json",
+      "C:\\Git-repo-AI\\6_Dev\\DSH_Plugin\\dsh-path-links\\test\\path-links.test.mjs:42"
+    ],
+    "decorBoxes": 12
+  },
+  "hoverAndClick": [
+    {
+      "name": "readme",
+      "hover": {
+        "cursor": "pointer",
+        "highlightDisplay": "block"
+      },
+      "click": {
+        "previewPathInput": "dsh-path-links/README.md",
+        "previewVisible": true
+      }
+    },
+    {
+      "name": "space",
+      "hover": {
+        "cursor": "pointer",
+        "highlightDisplay": "block"
+      },
+      "click": {
+        "previewPathInput": "C:\\Program Files\\Git\\LICENSE.txt",
+        "previewVisible": true
+      }
+    },
+    {
+      "name": "cn",
+      "hover": {
+        "cursor": "pointer",
+        "highlightDisplay": "block"
+      },
+      "click": {
+        "previewPathInput": "C:\\Users\\yuhang\\Documents\\deepseek-harness\\default-workspace\\dsh-sync-kit\\harness\\cases\\GC69ks1\\pkg-server-github\\package.json",
+        "previewVisible": true,
+        "note": "host resolved junction path"
+      }
+    },
+    {
+      "name": "line",
+      "hover": {
+        "cursor": "pointer",
+        "highlightDisplay": "block"
+      },
+      "click": {
+        "previewPathInput": "dsh-path-links/test/path-links.test.mjs",
+        "previewVisible": true
+      }
+    }
+  ],
+  "screenshots": [
+    "test/e2e/evidence/electron-decor-0.2.1.png",
+    "test/e2e/evidence/electron-click-preview-0.2.1.png",
+    "test/e2e/evidence/electron-click-0.2.1.png"
+  ],
+  "result": "PASS: 4/4 paths decorated, hovered and left-click preview opened in real Electron new session"
+}
