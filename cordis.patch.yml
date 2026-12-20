@@ -1,0 +1,9 @@
+# dsh-path-links — clickable file paths in DSH read-only text.
+#
+# The host half is deliberately empty: all work happens in the browser half
+# through the official client services (remote.workspaceFiles.stat,
+# remote.session.openWorkspacePath, and sidebarRight.openResource).
+# No prompt text, no tools, no filesystem routes, no network access.
+- insert:
+    - id: dsh-path-links
+      name: dsh-path-links
