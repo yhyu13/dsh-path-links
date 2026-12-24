@@ -61,6 +61,8 @@ const html = [
   '<p id="split"><span>C:\\Program</span><span> Files\\Git\\LICENSE.txt</span></p>',
   '<p id="missing">Open ' + WIN_MISSING + ' now</p>',
   '<p id="url">Visit https://example.com/assets/pic.png now</p>',
+  '<p id="fileUrl">Open file:///C:/work/a.txt now</p>',
+  '<p id="fileMd">Entry [report](file:///C:/Program%20Files/My%20App/out.xlsx) end</p>',
   '<p id="exec">Run ' + WIN_EXE + ' now</p>',
   '<p id="interactive"><a id="link" href="#noop">' + WIN_A + '</a></p>',
   '<p id="mixed">Plain <a id="mixedLink" href="#noop">' + WIN_A + '</a> and <span id="inlineEditable" contenteditable="true">' + WIN_APP + '</span> and ' + WIN_XLSX + '</p>',
@@ -308,7 +310,7 @@ try {
     assert.equal(status.bundle, true)
     assert.equal(status.guard, true)
     assert.equal(status.dispose, true)
-    assert.equal(status.version, '0.2.3')
+    assert.equal(status.version, '0.2.4')
     assert.equal(pageErrors.length, 0, pageErrors.join('; '))
     return 'bundle/guard/version=' + status.version
   })
@@ -617,6 +619,34 @@ try {
     }
     assert.equal(stressErrors.length, 0, stressErrors.join('; '))
     return 'statCalls=' + statCount + ' (budget 120), leading path decorated=' + decorated
+  })
+
+  await check('file:// URLs and literal markdown file links work when structured text exposes no anchor', async () => {
+    const state = await waitForPersistent(s => s && s.supported && s.texts.some(t => t.includes('file:///C:/work/a.txt')) && s.texts.some(t => t.includes('file:///C:/Program%20Files/My%20App/out.xlsx')), 3000)
+    const texts = (state && state.texts) || []
+    assert.ok(texts.some(t => t.includes('file:///C:/work/a.txt')), 'bare file URL should decorate; texts=' + JSON.stringify(texts))
+    assert.ok(texts.some(t => t.includes('file:///C:/Program%20Files/My%20App/out.xlsx')), 'literal markdown file link should decorate; texts=' + JSON.stringify(texts))
+    async function clickText(needle) {
+      const rect = await page.evaluate((needle) => {
+        const el = document.getElementById(needle === 'fileUrl' ? 'fileUrl' : 'fileMd')
+        const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n;
+        while (n = w.nextNode()) { const i = n.nodeValue.indexOf('file://'); if (i < 0) continue; const m = /file:\/\/[^\s)]+/.exec(n.nodeValue.slice(i)); if (!m) continue; const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + m[0].length); const b = Array.from(r.getClientRects()).find(x => x.width > 20); if (b) return { x: b.x, y: b.y, w: b.width, h: b.height }; }
+        return null
+      }, needle)
+      assert.ok(rect, 'rect for ' + needle)
+      await page.mouse.click(rect.x + Math.min(30, rect.w / 2), rect.y + rect.h / 2)
+      await page.waitForTimeout(300)
+    }
+    await clickText('fileUrl')
+    await page.waitForFunction(() => window.__calls.sidebar.length > 0, undefined, { timeout: 1800 })
+    const call1 = await page.evaluate(() => window.__calls.sidebar[0])
+    assert.equal(call1.address, 'dsh-resource://file/session/s1/a.txt')
+    await clickText('fileMd')
+    await page.waitForFunction(() => window.__calls.sidebar.length > 1, undefined, { timeout: 1800 })
+    const call2 = await page.evaluate(() => window.__calls.sidebar[1])
+    assert.ok(call2.address.includes('Program%20Files/My%20App/out.xlsx'), 'markdown link preview address=' + call2.address)
+    await reset()
+    return 'bare file URL + markdown file link decorated and opened: ' + call1.address + ' | ' + call2.address
   })
 
   await check('degradation: missing CSS.highlights does not throw and click still works', async () => {
