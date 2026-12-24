@@ -1,6 +1,6 @@
 {
   "name": "dsh-path-links",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Clickable file paths in DeepSeek Harness: left-click opens the right sidebar preview, Ctrl/Cmd/Shift+click opens the system default app.",
   "type": "module",
   "main": "lib/index.js",

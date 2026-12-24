@@ -620,12 +620,12 @@ test('dispose: listeners and overlay are removed after cleanup', async () => {
   assert.equal(s.document.body.style.cursor, '')
 })
 
-test('manifest: package and client bundle report version 0.2.3', () => {
+test('manifest: package and client bundle report version 0.2.4', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
-  assert.equal(pkg.version, '0.2.3')
+  assert.equal(pkg.version, '0.2.4')
   const { exports } = loadClient()
-  assert.equal(exports.version, '0.2.3')
-  assert.equal(exports.__internals.version, '0.2.3')
+  assert.equal(exports.version, '0.2.4')
+  assert.equal(exports.__internals.version, '0.2.4')
 })
 
 test('degradation: applies without CSS.highlights and leaves markdown DOM untouched', async () => {
